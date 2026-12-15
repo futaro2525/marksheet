@@ -17,7 +17,7 @@
 --ink:light-dark(#1b1a18,#ece7df);--sub:light-dark(#6b645b,#a79f94);
 --red:light-dark(#d9472b,#ff7a5c);--redsoft:light-dark(#fbe3dc,#3a2119);--onred:light-dark(#fff,#2a0f08);
 --lead:light-dark(#1f1f1f,#f2eee8);--ok:light-dark(#e3f1e6,#18301f);--okink:light-dark(#2f7a45,#7fd39a);
---ng:light-dark(#fde7e3,#3b1c17);--flag:light-dark(#fff2c2,#3a3216)}
+--ng:light-dark(#fde7e3,#3b1c17);--flag:light-dark(#fff2c2,#3a3216);--err:light-dark(#c23a20,#ff7a5c)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;background:var(--paper);border:1.5px solid var(--red);border-radius:12px;padding:10px 14px;margin-bottom:14px;position:sticky;top:env(safe-area-inset-top);z-index:5}
 .stat{font-size:14px;color:var(--sub);white-space:nowrap}.stat b{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
 .stat:empty{display:none}
-#sync{color:var(--red);font-weight:700;white-space:normal}
+#sync{color:var(--err);font-weight:700;white-space:normal}
 .timer{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700}
 .sp{flex:1}
 .sheet{background:var(--paper);border:2px solid var(--red);border-radius:6px;padding:12px;display:grid;gap:0 18px;align-items:start}
@@ -65,7 +65,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;margin-bottom:12px;font-size:15px}
 .chk input{width:22px;height:22px;margin:0;flex:none}
-.err{color:var(--red);font-weight:700}.err:empty{display:none}
+.err{color:var(--err);font-weight:700}.err:empty{display:none}
 .hl{list-style:none;margin:0 0 16px;padding:0}
 .hl li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--redsoft)}
 .hl .nm{flex:1 1 100%;font-weight:700;overflow-wrap:anywhere}
@@ -73,6 +73,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .tl{display:grid;gap:8px;margin-bottom:16px}
 .tl button{text-align:left;min-height:52px;padding:8px 14px;border:1.5px solid var(--red);border-radius:10px;background:var(--paper)}
 .tl b{display:block}.tl small{color:var(--sub);font-size:13px}
+.sw{width:44px;height:44px;padding:0;border-radius:50%;border:4px solid var(--paper);background:var(--c);box-shadow:0 0 0 1.5px var(--sub)}
+.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.pick{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.pick input{width:56px;height:44px;padding:2px;border:1.5px solid var(--sub);border-radius:10px;background:var(--bg);cursor:pointer}
 @media(max-width:600px){h1{font-size:20px}.bar{position:static}.sheet{padding:8px}}
 @media(max-height:500px){.bar{position:static}}
 @media(prefers-reduced-motion:reduce){.b span{transition:none}}
@@ -137,6 +141,24 @@ const TPL=[
   ['看護師国家試験','午前120問・午後120問、1〜5（2つ選ぶ問題もマーク可）',[sc('午前',120,lab('num',5),{multi:true}),sc('午後',120,lab('num',5),{multi:true})]],
 ];
 
+/* ---------- 色 ---------- */
+const COLORS=[['朱','#d9472b'],['桃','#c2407a'],['紫','#7a4fb0'],['青','#1f6fb2'],['緑','#2f7a45'],['茶','#8a5a2b'],['灰','#55585c']];
+const isHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>'#'+rgb(a).map((x,i)=>Math.round(x+(rgb(b)[i]-x)*t).toString(16).padStart(2,'0')).join('');
+const lum=h=>rgb(h).map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4}).reduce((t,x,i)=>t+x*[.2126,.7152,.0722][i],0);
+const contrast=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return(x+.05)/(y+.05)};
+// 紙の色の上で読める濃さ（コントラスト比4.5）になるまで、黒か白を混ぜる
+const readable=(c,paper,to)=>{for(let t=0;t<1;t+=.04){const m=mix(c,to,t);if(contrast(m,paper)>=4.5)return m}return to};
+function paint(){
+  const st=document.documentElement.style,c=S.color;
+  if(!c){for(const k of['--red','--redsoft','--onred'])st.removeProperty(k);return}
+  const a=readable(c,'#ffffff','#000000'),b=readable(c,'#211d18','#ffffff');
+  st.setProperty('--red',`light-dark(${a},${b})`);
+  st.setProperty('--redsoft',`light-dark(${mix('#ffffff',a,.15)},${mix('#211d18',b,.15)})`);
+  st.setProperty('--onred','light-dark(#fff,#16130f)');
+}
+
 /* ---------- データ ---------- */
 const LS='marksheet-v2',OLD='marksheet-v1',MAXQ=300,MAXN=20;
 const $=id=>document.getElementById(id);
@@ -187,6 +209,7 @@ function parse(v){
     if(!/^[a-z0-9]{1,40}$/.test(id)||R.secs.some(x=>x.id===id))id=uid();
     const c={id,...cleanSec(s)};R.secs.push(c);R.data[id]=cleanData(obj(v.data)[obj(s).id],c);
   }
+  if(isHex(v.color)&&v.color.toLowerCase()!==COLORS[0][1])R.color=v.color.toLowerCase();
   R.sec=R.secs.some(s=>s.id===v.sec)?v.sec:R.secs[0].id;
   for(const h of Array.isArray(v.hist)?v.hist:[]){
     if(!h||typeof h!=='object')continue;
@@ -243,6 +266,7 @@ function colsFor(s){
   return Math.min(fit,s.q<=20?1:s.q<=50?2:s.q<=120?3:4);
 }
 function render(){
+  paint();
   const X=ctx(),{d,s,mode}=X;
   $('tabs').innerHTML=S.secs.map(x=>`<button class="tab" data-s="${x.id}" aria-pressed="${!X.V&&x.id===S.sec}">${esc(x.name)} ${x.q}問</button>`).join('');
   document.querySelectorAll('#modes .btn').forEach(b=>{const on=!X.V&&b.dataset.m===S.mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
@@ -327,11 +351,16 @@ function openOpt(){
   <div class="seg l"><button class="btn" id="addsec">区分を足す</button><button class="btn" id="tpl">テンプレート</button></div>
   <h2>「${esc(sec().name)}」のリセット</h2>
   <div class="seg l"><button class="btn ghost" data-r="ans">解答と見直し印を消す</button><button class="btn ghost" data-r="key">正解を消す</button><button class="btn ghost" data-r="t">時間を0に</button></div>
+  <h2>色</h2>
+  <div class="seg l">${COLORS.map(([n,c])=>`<button class="sw" style="--c:${c}" data-c="${c}" aria-label="${n}"></button>`).join('')}<label class="pick"><input type="color" id="color">自由に選ぶ</label></div>
   <h2>バックアップ</h2>
   <div class="seg l"><button class="btn" id="exp">書き出す</button><button class="btn" id="imp">読み込む</button></div>
   <p class="err" id="err" role="alert"></p>
   <div class="seg r">${CLOSE}</div>`);
   $('addsec').onclick=()=>openSec(null);$('tpl').onclick=()=>openTpl();$('exp').onclick=exportData;$('imp').onclick=importData;
+  const mark=()=>{const c=S.color||COLORS[0][1];$('color').value=c;box.querySelectorAll('.sw').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c))};
+  const set=c=>{if(c===COLORS[0][1])delete S.color;else S.color=c;paint();save();mark()};
+  box.querySelectorAll('.sw').forEach(b=>b.onclick=()=>set(b.dataset.c));$('color').oninput=e=>set(e.target.value);mark();
 }
 $('opt').addEventListener('click',()=>{if(view){view=null;render()}openOpt()});
 
@@ -340,7 +369,7 @@ function openTpl(welcome){
   <p class="note">問題数や選択肢は、設定でいつでも変えられます。</p><div class="seg r">${CLOSE}</div>`);
   box.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
     const t=TPL[b.dataset.t];
-    const swap=()=>{pause();const h=S.hist;S=fresh(t[2]);S.hist=h;save();render();hide()};
+    const swap=()=>{pause();const{hist,color}=S;S=fresh(t[2]);S.hist=hist;if(color)S.color=color;save();render();hide()};
     if(welcome)return swap();
     show(`<h2>${esc(t[0])}</h2><p>今の区分と入れ替えると、記入中の解答と正解は消えます。保存した記録は残ります。</p>
     <div class="seg r"><button class="btn ghost" id="no">やめる</button><button class="btn" id="swap">入れ替える</button><button class="btn on" id="plus">今の区分に足す</button></div>`);
